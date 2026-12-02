@@ -1,0 +1,4 @@
+[2026-12-02T10:05:07.196035UTC INFO  web_server] El servidor web está escuchando en 127.0.0.1:7878
+[2026-12-02T10:05:07.199529UTC WARN  web_server::traductor] No se han podido cargar las traducciones para el idioma en-US : Archivo(Os { code: 2, kind: NotFound, message: "El sistema no puede encontrar el archivo especificado." })
+[2026-12-02T10:07:00.231847Z INFO  web_server] El servidor web está escuchando en 127.0.0.1:7878
+[2026-12-02T10:07:00.234377Z WARN  web_server::traductor] No se han podido cargar las traducciones para el idioma en-US : Archivo(Os { code: 2, kind: NotFound, message: "El sistema no puede encontrar el archivo especificado." })
