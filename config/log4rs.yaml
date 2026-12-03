@@ -20,12 +20,12 @@ appenders:
             base: 1
             count: 3
 root:
-  level: warn
+  level: trace
   appenders:
     - stdout
 loggers:
   web_server:
-    level: info
+    level: trace
     appenders:
       - rollingfile
     additive: false

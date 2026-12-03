@@ -1,8 +1,11 @@
 use fluent::FluentArgs;
 use log::{debug, error, info, trace, warn};
 use log4rs;
-use std::net::{TcpListener, TcpStream};
-use std::sync::LazyLock;
+use std::{
+    io::{BufReader, prelude::*},
+    net::{TcpListener, TcpStream},
+    sync::LazyLock,
+};
 
 mod traductor;
 use crate::traductor::Traductor;
@@ -48,11 +51,32 @@ fn main() {
     for peticion_recibida in receptor.incoming() {
         match peticion_recibida {
             Ok(p) => procesar_peticion(p),
-            Err(err) => error!("Al procesar una peticion: {err}"),
+            Err(err) => error!("Se ha recibido una petición erronea: {err}"),
         };
     }
 }
 
-fn procesar_peticion(peticion: TcpStream) {
-    println!("{}", TRADUCTOR.traducir("conexion_establecida", None));
+fn procesar_peticion(mut peticion: TcpStream) {
+    let lector = BufReader::new(&peticion);
+    let peticion_http: Vec<_> = lector
+        .lines()
+        .map(|resultado| match resultado {
+            Ok(r) => r,
+            Err(err) => {
+                debug!("Problemas al leer una linea en una petición: {err}");
+                String::new()
+            }
+        })
+        .take_while(|linea| !linea.is_empty())
+        .collect();
+    let mut contenido_de_la_peticion = FluentArgs::new();
+    contenido_de_la_peticion.set("contenido", format!("{peticion_http:#?}"));
+    let timestamp = chrono::Local::now();
+    println!(
+        "[{timestamp}] {}",
+        TRADUCTOR.traducir(
+            "el_contenido_de_la_peticion_es",
+            Some(&contenido_de_la_peticion)
+        )
+    );
 }
