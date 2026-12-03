@@ -20,7 +20,7 @@ appenders:
             base: 1
             count: 3
 root:
-  level: trace
+  level: warn
   appenders:
     - stdout
 loggers:

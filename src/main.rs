@@ -2,6 +2,7 @@ use fluent::FluentArgs;
 use log::{debug, error, info, trace, warn};
 use log4rs;
 use std::{
+    fs,
     io::{BufReader, prelude::*},
     net::{TcpListener, TcpStream},
     sync::LazyLock,
@@ -31,52 +32,95 @@ fn main() {
             println!(
                 "{}",
                 TRADUCTOR.traducir(
-                    "se_ha_activado_puerto_para_recibir_peticiones",
+                    "se_ha_activado_puerto_para_recibir_conexiones",
                     Some(&escuchando_en)
                 )
             );
             r
         }
         Err(err) => {
-            error!("Al intentar activar puerto para recibir peticiones, ha sucedido esto: {err}");
+            error!("Problemas al intentar activar puerto para recibir conexiones: {err}");
             panic!(
                 "{}",
                 TRADUCTOR.traducir(
-                    "error_al_activar_puerto_para_recibir_peticiones",
+                    "error_al_activar_puerto_para_recibir_conexiones",
                     Some(&escuchando_en)
                 )
             )
         }
     };
-    for peticion_recibida in receptor.incoming() {
-        match peticion_recibida {
-            Ok(p) => procesar_peticion(p),
-            Err(err) => error!("Se ha recibido una petición erronea: {err}"),
+    for conexion_recibida in receptor.incoming() {
+        match conexion_recibida {
+            Ok(p) => procesar_conexion(p),
+            Err(err) => warn!("Se ha recibido una petición de conexión erronea: {err}"),
         };
     }
 }
 
-fn procesar_peticion(mut peticion: TcpStream) {
-    let lector = BufReader::new(&peticion);
-    let peticion_http: Vec<_> = lector
+fn procesar_conexion(mut conexion: TcpStream) {
+    let peticion_http: Vec<_> = BufReader::new(&conexion)
         .lines()
         .map(|resultado| match resultado {
             Ok(r) => r,
             Err(err) => {
                 debug!("Problemas al leer una linea en una petición: {err}");
-                String::new()
+                String::from("...problem reading from the stream...incorrect line...")
             }
         })
         .take_while(|linea| !linea.is_empty())
         .collect();
-    let mut contenido_de_la_peticion = FluentArgs::new();
-    contenido_de_la_peticion.set("contenido", format!("{peticion_http:#?}"));
-    let timestamp = chrono::Local::now();
-    println!(
-        "[{timestamp}] {}",
-        TRADUCTOR.traducir(
-            "el_contenido_de_la_peticion_es",
-            Some(&contenido_de_la_peticion)
-        )
-    );
+    if let Some(primera_linea_de_la_peticion) = peticion_http.first() {
+        trace!("Recibida una peticion: {primera_linea_de_la_peticion:?}");
+        let mut contenido_de_la_peticion = FluentArgs::new();
+        contenido_de_la_peticion.set("contenido", format!("{peticion_http:#?}"));
+        let timestamp = chrono::Local::now();
+        println!(
+            "[{timestamp}] {}",
+            TRADUCTOR.traducir(
+                "el_contenido_de_la_peticion_es",
+                Some(&contenido_de_la_peticion)
+            )
+        );
+        if primera_linea_de_la_peticion == "GET / HTTP/1.1" {
+            let respuesta = RespuestaHttp {
+                codigo: String::from("HTTP/1.1 200 OK"),
+                path_contenido_a_enviar: String::from("web/index.html"),
+            };
+            contestar(conexion, respuesta);
+        } else if primera_linea_de_la_peticion == "GET /favicon.ico HTTP/1.1" {
+            //TODO : Enviar el favicon
+            trace!("Ignorada petición de favicon");
+        } else {
+            let respuesta = RespuestaHttp {
+                codigo: String::from("HTTP/1.1 404 NOT FOUND"),
+                path_contenido_a_enviar: String::from("web/404.html"),
+            };
+            contestar(conexion, respuesta);
+        }
+    };
+}
+
+struct RespuestaHttp {
+    codigo: String,
+    path_contenido_a_enviar: String,
+}
+
+fn contestar(mut conexion: TcpStream, respuesta: RespuestaHttp) {
+    match fs::read_to_string(&respuesta.path_contenido_a_enviar) {
+        Ok(contenido) => {
+            let tamaño = contenido.len();
+            let respuesta_http = format!(
+                "{}\r\nContent-Length: {tamaño}\r\n\r\n{contenido}",
+                respuesta.codigo
+            );
+            match conexion.write_all(respuesta_http.as_bytes()) {
+                Ok(_) => trace!("Enviada respuesta: {}", respuesta.codigo),
+                Err(err) => warn!("Problemas al enviar respuesta: {err}"),
+            }
+        }
+        Err(err) => warn!(
+            "Problemas al leer archivo que se iba a enviar como respuesta: {}\r\n{err}",
+            respuesta.path_contenido_a_enviar
+        ),
+    };
 }
