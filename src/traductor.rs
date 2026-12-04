@@ -1,7 +1,10 @@
 use fluent::{FluentArgs, FluentError, FluentResource};
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_syntax::parser::ParserError;
-use log::{debug, error, info, trace, warn};
+use std::fmt;
+use std::fmt::Display;
+//use log::{debug, error, info, trace, warn};
+use log::{debug, trace, warn};
 use std::{collections::HashMap, fs};
 use unic_langid::{LanguageIdentifier, langid};
 
@@ -137,4 +140,14 @@ enum ErrorEnTraductor {
     Archivo(std::io::Error),
     Recursos(Vec<ParserError>),
     Conjunto(Vec<FluentError>),
+}
+
+impl Display for ErrorEnTraductor {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            ErrorEnTraductor::Archivo(informacion) => write!(f, "({} : {})", self, informacion),
+            ErrorEnTraductor::Conjunto(informacion) => write!(f, "({} : {:?})", self, informacion),
+            ErrorEnTraductor::Recursos(informacion) => write!(f, "({} : {:?})", self, informacion),
+        }
+    }
 }

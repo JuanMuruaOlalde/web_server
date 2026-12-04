@@ -5,7 +5,9 @@ use std::{
     fs,
     io::{BufReader, prelude::*},
     net::{TcpListener, TcpStream},
+    os::windows::thread,
     sync::LazyLock,
+    thread::spawn,
 };
 
 mod traductor;
@@ -51,13 +53,15 @@ fn main() {
     };
     for conexion_recibida in receptor.incoming() {
         match conexion_recibida {
-            Ok(p) => procesar_conexion(p),
+            Ok(p) => {
+                spawn(|| procesar_conexion(p));
+            }
             Err(err) => warn!("Se ha recibido una petición de conexión erronea: {err}"),
         };
     }
 }
 
-fn procesar_conexion(mut conexion: TcpStream) {
+fn procesar_conexion(conexion: TcpStream) {
     let peticion_http: Vec<_> = BufReader::new(&conexion)
         .lines()
         .map(|resultado| match resultado {
@@ -81,22 +85,26 @@ fn procesar_conexion(mut conexion: TcpStream) {
                 Some(&contenido_de_la_peticion)
             )
         );
-        if primera_linea_de_la_peticion == "GET / HTTP/1.1" {
-            let respuesta = RespuestaHttp {
-                codigo: String::from("HTTP/1.1 200 OK"),
-                path_contenido_a_enviar: String::from("web/index.html"),
-            };
-            contestar(conexion, respuesta);
-        } else if primera_linea_de_la_peticion == "GET /favicon.ico HTTP/1.1" {
-            //TODO : Enviar el favicon
-            trace!("Ignorada petición de favicon");
-        } else {
-            let respuesta = RespuestaHttp {
-                codigo: String::from("HTTP/1.1 404 NOT FOUND"),
-                path_contenido_a_enviar: String::from("web/404.html"),
-            };
-            contestar(conexion, respuesta);
-        }
+        match &primera_linea_de_la_peticion[..] {
+            "GET / HTTP/1.1" => {
+                let respuesta = RespuestaHttp {
+                    codigo: String::from("HTTP/1.1 200 OK"),
+                    path_contenido_a_enviar: String::from("web/index.html"),
+                };
+                contestar(conexion, respuesta);
+            }
+            "GET /favicon.ico HTTP/1.1" => {
+                //TODO : Enviar el favicon
+                trace!("Ignorada petición de favicon");
+            }
+            _ => {
+                let respuesta = RespuestaHttp {
+                    codigo: String::from("HTTP/1.1 404 NOT FOUND"),
+                    path_contenido_a_enviar: String::from("web/404.html"),
+                };
+                contestar(conexion, respuesta);
+            }
+        };
     };
 }
 
