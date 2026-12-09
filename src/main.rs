@@ -54,7 +54,11 @@ fn main() {
         }
     };
     let hilos = ConjuntoDeHilos::new(4);
-    for conexion_recibida in receptor.incoming() {
+    let cantidad_de_peticiones_antes_de_parar = 5;
+    for conexion_recibida in receptor
+        .incoming()
+        .take(cantidad_de_peticiones_antes_de_parar)
+    {
         match conexion_recibida {
             Ok(p) => {
                 hilos.ejecutar(|| procesar_conexion(p));
@@ -62,6 +66,9 @@ fn main() {
             Err(err) => warn!("Se ha recibido una petición de conexión erronea: {err}"),
         };
     }
+    info!(
+        "Se va a detener el conjunto de hilos de trabajo tras la prueba en que se han atendido {cantidad_de_peticiones_antes_de_parar} peticiones."
+    );
 }
 
 fn procesar_conexion(conexion: TcpStream) {
@@ -78,16 +85,16 @@ fn procesar_conexion(conexion: TcpStream) {
         .collect();
     if let Some(primera_linea_de_la_peticion) = peticion_http.first() {
         trace!("Recibida una peticion: {primera_linea_de_la_peticion:?}");
-        let mut contenido_de_la_peticion = FluentArgs::new();
-        contenido_de_la_peticion.set("contenido", format!("{peticion_http:#?}"));
-        let timestamp = chrono::Local::now();
-        println!(
-            "[{timestamp}] {}",
-            TRADUCTOR.traducir(
-                "el_contenido_de_la_peticion_es",
-                Some(&contenido_de_la_peticion)
-            )
-        );
+        // let mut contenido_de_la_peticion = FluentArgs::new();
+        // contenido_de_la_peticion.set("contenido", format!("{peticion_http:#?}"));
+        // let timestamp = chrono::Local::now();
+        // println!(
+        //     "[{timestamp}] {}",
+        //     TRADUCTOR.traducir(
+        //         "el_contenido_de_la_peticion_es",
+        //         Some(&contenido_de_la_peticion)
+        //     )
+        // );
         match &primera_linea_de_la_peticion[..] {
             "GET / HTTP/1.1" => {
                 let respuesta = RespuestaHttp {

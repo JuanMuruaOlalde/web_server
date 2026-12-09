@@ -1,12 +1,12 @@
-use log::error;
+use log::{error, info};
 use std::{
     sync::{Arc, Mutex, mpsc},
     thread,
 };
 
 pub struct ConjuntoDeHilos {
-    hilos: Vec<Trabajador>,
-    tx: mpsc::Sender<Trabajo>,
+    hilos_de_trabajo: Vec<Trabajador>,
+    tx: Option<mpsc::Sender<Trabajo>>,
 }
 
 impl ConjuntoDeHilos {
@@ -14,17 +14,21 @@ impl ConjuntoDeHilos {
     /// No tiene sentido crear un conjunto de 0 hilos. El conjunto ha de tener 1 hilo o más.
     pub fn new(cuantos_hilos: usize) -> ConjuntoDeHilos {
         assert!(cuantos_hilos > 0);
-        let mut hilos = Vec::with_capacity(cuantos_hilos);
+        let mut hilos_de_trabajo = Vec::with_capacity(cuantos_hilos);
         let (tx, rx) = mpsc::channel();
         let rx = Arc::new(Mutex::new(rx));
         for id in 0..cuantos_hilos {
             match Trabajador::new(id, Arc::clone(&rx)) {
                 Err(_) => (),
-                Ok(t) => hilos.push(t),
+                Ok(t) => hilos_de_trabajo.push(t),
             }
         }
-        assert!(hilos.len() > 0);
-        ConjuntoDeHilos { hilos, tx }
+        assert!(hilos_de_trabajo.len() > 0);
+        info!("Activados {} hilos de trabajo.", hilos_de_trabajo.len());
+        ConjuntoDeHilos {
+            hilos_de_trabajo,
+            tx: Some(tx),
+        }
     }
 
     /// PANIC
@@ -33,11 +37,30 @@ impl ConjuntoDeHilos {
     where
         F: FnOnce() + Send + 'static,
     {
-        // No se espera que falle el envio de un trabajo.
-        match self.tx.send(Box::new(f)) {
-            Err(_) => (),
-            Ok(_) => (),
-        };
+        match &self.tx {
+            None => (),
+            Some(tx) => {
+                match tx.send(Box::new(f)) {
+                    Err(_) => (), // No se espera que falle el envio de un trabajo.
+                    Ok(_) => (),
+                }
+            }
+        }
+    }
+}
+
+impl Drop for ConjuntoDeHilos {
+    fn drop(&mut self) {
+        drop(self.tx.take());
+        for trabajador in &mut self.hilos_de_trabajo.drain(..) {
+            match trabajador.hilo.join() {
+                Err(err) => error!(
+                    "No se ha podido detener el hilo de trabajo id{} : {:?}",
+                    trabajador.id, err
+                ),
+                Ok(_) => info!("Se ha detenido el hilo de trabajo id{}", &trabajador.id),
+            };
+        }
     }
 }
 
@@ -45,7 +68,7 @@ type Trabajo = Box<dyn FnOnce() + Send + 'static>;
 
 struct Trabajador {
     id: usize,
-    hilo: thread::JoinHandle<Arc<std::sync::Mutex<std::sync::mpsc::Receiver<Trabajo>>>>,
+    hilo: thread::JoinHandle<()>, //hilo: thread::JoinHandle<Arc<std::sync::Mutex<std::sync::mpsc::Receiver<Trabajo>>>>,
 }
 
 impl Trabajador {
@@ -60,28 +83,28 @@ impl Trabajador {
                 //         error!("No ha sido posible atender una peticion de trabajo : {err}")
                 //     }
                 //     Ok(rx) => match rx.recv() {
-                //         Err(_) => (), // No se espera que falle la recepción de un trabajo.
-                //         Ok(trabajo_a_ejecutar) => trabajo_a_ejecutar(),
+                //         Err(_) => break, // Normalmente no falla la recepción de un trabajo. Si lo hace es porque estamos cerrando el servidor.
+                //         Ok(trabajo) => trabajo(),
                 //     },
                 // } // Poniendo la ejecución dentro del bloque del Mutex, este NO SE LIBERA hasta que termina de ejecutarse el trabajo.
 
-                // let trabajo_a_ejecutar = rx.lock().unwrap().recv(); // PANIC - Puede fallar si el hilo de algún otro trabajador deja colgado el receptor de trabajos.
-                // match trabajo_a_ejecutar {
-                //     Err(_) => (), // No se espera que falle la recepción de un trabajo.
+                // let mensaje = rx.lock().unwrap().recv(); // PANIC - Puede fallar si el hilo de algún otro trabajador deja colgado el receptor de trabajos.
+                // match mensaje {
+                //     Err(_) => break, // Normalmente no falla la recepción de un trabajo. Si lo hace es porque estamos cerrando el servidor.
                 //     Ok(trabajo) => trabajo(),
                 // }
 
-                let trabajo_a_ejecutar: Result<_, _> = match rx.lock() {
+                let mensaje: Result<_, _> = match rx.lock() {
                     Err(err) => Err(error!(
                         "No ha sido posible atender una peticion de trabajo : {err}"
                     )),
                     Ok(rx) => match rx.recv() {
-                        Err(_) => Err(()), // No se espera que falle la recepción de un trabajo.
-                        Ok(trabajo) => Ok(trabajo),
+                        Err(_) => Err(()),
+                        Ok(mensaje) => Ok(mensaje),
                     },
                 };
-                match trabajo_a_ejecutar {
-                    Err(_) => (),
+                match mensaje {
+                    Err(_) => break, // Normalmente no falla la recepción de un trabajo. Si lo hace es porque estamos cerrando el servidor.
                     Ok(trabajo) => trabajo(),
                 }
             }
