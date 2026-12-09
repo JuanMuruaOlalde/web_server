@@ -17,25 +17,25 @@ impl Traductor {
     pub fn inicializar() -> Self {
         let mut conjuntos_de_traduccion = HashMap::new();
         match cargar_conjunto_de_traducciones(langid!("es-ES"), "locales/es-ES.ftl") {
-            Ok(conjunto) => {
-                conjuntos_de_traduccion.insert(langid!("es-ES"), conjunto);
-            }
             Err(err) => {
                 warn!(
                     "No se han podido cargar las traducciones para el idioma es-ES : {:?}",
                     err
                 );
             }
+            Ok(conjunto) => {
+                conjuntos_de_traduccion.insert(langid!("es-ES"), conjunto);
+            }
         }
         match cargar_conjunto_de_traducciones(langid!("en-US"), "locales/en-US.ftl") {
-            Ok(conjunto) => {
-                conjuntos_de_traduccion.insert(langid!("en-US"), conjunto);
-            }
             Err(err) => {
                 warn!(
                     "No se han podido cargar las traducciones para el idioma en-US : {:?}",
                     err
                 );
+            }
+            Ok(conjunto) => {
+                conjuntos_de_traduccion.insert(langid!("en-US"), conjunto);
             }
         }
 
@@ -47,10 +47,28 @@ impl Traductor {
 
     pub fn traducir(&self, id_mensaje: &str, args: Option<&FluentArgs>) -> String {
         match self.conjuntos_de_traduccion.get(&self.idioma_activo) {
+            None => {
+                warn!("Faltan traducciones para el idioma {}", self.idioma_activo);
+                return String::from(id_mensaje);
+            }
             Some(traducciones) => {
                 match traducciones.get_message(id_mensaje) {
+                    None => {
+                        warn!(
+                            "Falta message para {id_mensaje} en el idioma {}",
+                            self.idioma_activo
+                        );
+                        return String::from(id_mensaje);
+                    }
                     Some(mensaje) => {
                         match mensaje.value() {
+                            None => {
+                                debug!(
+                                    "Falta value para {id_mensaje} en el idioma {}",
+                                    self.idioma_activo
+                                );
+                                return String::from(id_mensaje);
+                            }
                             Some(value) => {
                                 let mut errores: Vec<FluentError> = vec![];
                                 let texto = traducciones.format_pattern(value, args, &mut errores);
@@ -64,27 +82,9 @@ impl Traductor {
                                     return String::from(id_mensaje);
                                 };
                             }
-                            None => {
-                                debug!(
-                                    "Falta value para {id_mensaje} en el idioma {}",
-                                    self.idioma_activo
-                                );
-                                return String::from(id_mensaje);
-                            }
                         };
                     }
-                    None => {
-                        warn!(
-                            "Falta message para {id_mensaje} en el idioma {}",
-                            self.idioma_activo
-                        );
-                        return String::from(id_mensaje);
-                    }
                 };
-            }
-            None => {
-                warn!("Faltan traducciones para el idioma {}", self.idioma_activo);
-                return String::from(id_mensaje);
             }
         };
     }
@@ -95,22 +95,18 @@ fn cargar_conjunto_de_traducciones(
     path: &str,
 ) -> Result<FluentBundle<FluentResource>, ErrorEnTraductor> {
     let contenido = match fs::read_to_string(path) {
-        Ok(string_leido) => {
-            trace!("Se ha leido el archivo {path} para el idioma {idioma}");
-            string_leido
-        }
         Err(err) => {
             let mensaje =
                 format!("Ha fallado la lectura del archivo {path} para el idioma {idioma} : {err}");
             debug!("{}", &mensaje);
             return Err(ErrorEnTraductor::Archivo(err));
         }
+        Ok(contenido) => {
+            trace!("Se ha leido el archivo {path} para el idioma {idioma}");
+            contenido
+        }
     };
     let recurso = match FluentResource::try_new(contenido) {
-        Ok(recurso_generado) => {
-            trace!("Se han creado los recursos de tradución para el idioma {idioma}");
-            recurso_generado
-        }
         Err(err) => {
             debug!(
                 "Ha fallado la conversión a recursos de tradución para el idioma {idioma} : {:?}",
@@ -118,19 +114,23 @@ fn cargar_conjunto_de_traducciones(
             );
             return Err(ErrorEnTraductor::Recursos(err.1));
         }
+        Ok(recurso) => {
+            trace!("Se han creado los recursos de tradución para el idioma {idioma}");
+            recurso
+        }
     };
     let nombre_idioma = format!("{idioma}");
     let mut traducciones = FluentBundle::new_concurrent(vec![idioma]);
     match traducciones.add_resource(recurso) {
-        Ok(_) => {
-            trace!("Se ha creado el conjunto de traduciones para el idioma {nombre_idioma}");
-            return Ok(traducciones);
-        }
         Err(err) => {
             debug!(
                 "Ha fallado la creación del conjunto de traduciones para el idioma {nombre_idioma}"
             );
             return Err(ErrorEnTraductor::Conjunto(err));
+        }
+        Ok(_) => {
+            trace!("Se ha creado el conjunto de traduciones para el idioma {nombre_idioma}");
+            return Ok(traducciones);
         }
     };
 }

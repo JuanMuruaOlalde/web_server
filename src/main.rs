@@ -5,10 +5,12 @@ use std::{
     fs,
     io::{BufReader, prelude::*},
     net::{TcpListener, TcpStream},
-    os::windows::thread,
     sync::LazyLock,
-    thread::spawn,
+    thread::sleep,
+    time,
 };
+
+use web_server::ConjuntoDeHilos;
 
 mod traductor;
 use crate::traductor::Traductor;
@@ -26,6 +28,16 @@ fn main() {
         format!("{SERVIDOR_DIRECCION_IP}:{SERVIDOR_PUERTO}"),
     );
     let receptor = match TcpListener::bind(format!("{SERVIDOR_DIRECCION_IP}:{SERVIDOR_PUERTO}")) {
+        Err(err) => {
+            error!("Problemas al intentar activar puerto para recibir conexiones: {err}");
+            panic!(
+                "{}",
+                TRADUCTOR.traducir(
+                    "error_al_activar_puerto_para_recibir_conexiones",
+                    Some(&escuchando_en)
+                )
+            )
+        }
         Ok(r) => {
             info!(
                 "El servidor web está escuchando en {}",
@@ -40,21 +52,12 @@ fn main() {
             );
             r
         }
-        Err(err) => {
-            error!("Problemas al intentar activar puerto para recibir conexiones: {err}");
-            panic!(
-                "{}",
-                TRADUCTOR.traducir(
-                    "error_al_activar_puerto_para_recibir_conexiones",
-                    Some(&escuchando_en)
-                )
-            )
-        }
     };
+    let hilos = ConjuntoDeHilos::new(4);
     for conexion_recibida in receptor.incoming() {
         match conexion_recibida {
             Ok(p) => {
-                spawn(|| procesar_conexion(p));
+                hilos.ejecutar(|| procesar_conexion(p));
             }
             Err(err) => warn!("Se ha recibido una petición de conexión erronea: {err}"),
         };
@@ -97,6 +100,14 @@ fn procesar_conexion(conexion: TcpStream) {
                 //TODO : Enviar el favicon
                 trace!("Ignorada petición de favicon");
             }
+            "GET /algoquecuestatiempo HTTP/1.1" => {
+                let respuesta = RespuestaHttp {
+                    codigo: String::from("HTTP/1.1 200 OK"),
+                    path_contenido_a_enviar: String::from("web/algoquecuestatiempo.html"),
+                };
+                sleep(time::Duration::from_secs(15));
+                contestar(conexion, respuesta);
+            }
             _ => {
                 let respuesta = RespuestaHttp {
                     codigo: String::from("HTTP/1.1 404 NOT FOUND"),
@@ -115,6 +126,10 @@ struct RespuestaHttp {
 
 fn contestar(mut conexion: TcpStream, respuesta: RespuestaHttp) {
     match fs::read_to_string(&respuesta.path_contenido_a_enviar) {
+        Err(err) => warn!(
+            "Problemas al leer archivo que se iba a enviar como respuesta: {}\r\n{err}",
+            respuesta.path_contenido_a_enviar
+        ),
         Ok(contenido) => {
             let tamaño = contenido.len();
             let respuesta_http = format!(
@@ -126,9 +141,5 @@ fn contestar(mut conexion: TcpStream, respuesta: RespuestaHttp) {
                 Err(err) => warn!("Problemas al enviar respuesta: {err}"),
             }
         }
-        Err(err) => warn!(
-            "Problemas al leer archivo que se iba a enviar como respuesta: {}\r\n{err}",
-            respuesta.path_contenido_a_enviar
-        ),
     };
 }
