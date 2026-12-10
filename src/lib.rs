@@ -23,7 +23,7 @@ impl ConjuntoDeHilos {
                 Ok(t) => hilos_de_trabajo.push(t),
             }
         }
-        assert!(hilos_de_trabajo.len() > 0);
+        assert!(!hilos_de_trabajo.is_empty());
         info!("Activados {} hilos de trabajo.", hilos_de_trabajo.len());
         ConjuntoDeHilos {
             hilos_de_trabajo,
@@ -58,7 +58,7 @@ impl Drop for ConjuntoDeHilos {
                     "No se ha podido detener el hilo de trabajo id{} : {:?}",
                     trabajador.id, err
                 ),
-                Ok(_) => info!("Se ha detenido el hilo de trabajo id{}", &trabajador.id),
+                Ok(_) => info!("Se ha detenido el hilo de trabajo id{}", trabajador.id),
             };
         }
     }

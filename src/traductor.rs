@@ -49,44 +49,40 @@ impl Traductor {
         match self.conjuntos_de_traduccion.get(&self.idioma_activo) {
             None => {
                 warn!("Faltan traducciones para el idioma {}", self.idioma_activo);
-                return String::from(id_mensaje);
+                String::from(id_mensaje)
             }
-            Some(traducciones) => {
-                match traducciones.get_message(id_mensaje) {
+            Some(traducciones) => match traducciones.get_message(id_mensaje) {
+                None => {
+                    warn!(
+                        "Falta message para {id_mensaje} en el idioma {}",
+                        self.idioma_activo
+                    );
+                    String::from(id_mensaje)
+                }
+                Some(mensaje) => match mensaje.value() {
                     None => {
-                        warn!(
-                            "Falta message para {id_mensaje} en el idioma {}",
+                        debug!(
+                            "Falta value para {id_mensaje} en el idioma {}",
                             self.idioma_activo
                         );
-                        return String::from(id_mensaje);
+                        String::from(id_mensaje)
                     }
-                    Some(mensaje) => {
-                        match mensaje.value() {
-                            None => {
-                                debug!(
-                                    "Falta value para {id_mensaje} en el idioma {}",
-                                    self.idioma_activo
-                                );
-                                return String::from(id_mensaje);
-                            }
-                            Some(value) => {
-                                let mut errores: Vec<FluentError> = vec![];
-                                let texto = traducciones.format_pattern(value, args, &mut errores);
-                                if errores.is_empty() {
-                                    return texto.to_string();
-                                } else {
-                                    debug!(
-                                        "Error al traducir {id_mensaje} a {} : {:?}",
-                                        &self.idioma_activo, errores
-                                    );
-                                    return String::from(id_mensaje);
-                                };
-                            }
-                        };
+                    Some(value) => {
+                        let mut errores: Vec<FluentError> = vec![];
+                        let texto = traducciones.format_pattern(value, args, &mut errores);
+                        if errores.is_empty() {
+                            texto.to_string()
+                        } else {
+                            debug!(
+                                "Error al traducir {id_mensaje} a {} : {:?}",
+                                self.idioma_activo, errores
+                            );
+                            String::from(id_mensaje)
+                        }
                     }
-                };
-            }
-        };
+                },
+            },
+        }
     }
 }
 
@@ -98,7 +94,7 @@ fn cargar_conjunto_de_traducciones(
         Err(err) => {
             let mensaje =
                 format!("Ha fallado la lectura del archivo {path} para el idioma {idioma} : {err}");
-            debug!("{}", &mensaje);
+            debug!("{}", mensaje);
             return Err(ErrorEnTraductor::Archivo(err));
         }
         Ok(contenido) => {
@@ -126,13 +122,13 @@ fn cargar_conjunto_de_traducciones(
             debug!(
                 "Ha fallado la creación del conjunto de traduciones para el idioma {nombre_idioma}"
             );
-            return Err(ErrorEnTraductor::Conjunto(err));
+            Err(ErrorEnTraductor::Conjunto(err))
         }
         Ok(_) => {
             trace!("Se ha creado el conjunto de traduciones para el idioma {nombre_idioma}");
-            return Ok(traducciones);
+            Ok(traducciones)
         }
-    };
+    }
 }
 
 #[derive(Debug)]
@@ -145,9 +141,15 @@ enum ErrorEnTraductor {
 impl Display for ErrorEnTraductor {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            ErrorEnTraductor::Archivo(informacion) => write!(f, "({} : {})", self, informacion),
-            ErrorEnTraductor::Conjunto(informacion) => write!(f, "({} : {:?})", self, informacion),
-            ErrorEnTraductor::Recursos(informacion) => write!(f, "({} : {:?})", self, informacion),
+            ErrorEnTraductor::Archivo(informacion) => {
+                write!(f, "(ErrorEnTraductor::Archivo : {})", informacion)
+            }
+            ErrorEnTraductor::Conjunto(informacion) => {
+                write!(f, "(ErrorEnTraductor::Conjunto : {:?})", informacion)
+            }
+            ErrorEnTraductor::Recursos(informacion) => {
+                write!(f, "(ErrorEnTraductor::Recursos : {:?})", informacion)
+            }
         }
     }
 }

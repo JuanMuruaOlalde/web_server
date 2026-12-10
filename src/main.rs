@@ -1,6 +1,5 @@
 use fluent::FluentArgs;
 use log::{debug, error, info, trace, warn};
-use log4rs;
 use std::{
     fs,
     io::{BufReader, prelude::*},
@@ -16,8 +15,8 @@ mod traductor;
 use crate::traductor::Traductor;
 pub static TRADUCTOR: LazyLock<Traductor> = std::sync::LazyLock::new(|| Traductor::inicializar());
 
-const SERVIDOR_DIRECCION_IP: &'static str = "127.0.0.1";
-const SERVIDOR_PUERTO: &'static str = "7878";
+const SERVIDOR_DIRECCION_IP: &str = "127.0.0.1";
+const SERVIDOR_PUERTO: &str = "7878";
 
 fn main() {
     log4rs::init_file("config/log4rs.yaml", Default::default()).unwrap();
@@ -39,10 +38,7 @@ fn main() {
             )
         }
         Ok(r) => {
-            info!(
-                "El servidor web está escuchando en {}",
-                format!("{SERVIDOR_DIRECCION_IP}:{SERVIDOR_PUERTO}")
-            );
+            info!("El servidor web está escuchando en {SERVIDOR_DIRECCION_IP}:{SERVIDOR_PUERTO}");
             println!(
                 "{}",
                 TRADUCTOR.traducir(

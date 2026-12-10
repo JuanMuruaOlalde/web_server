@@ -1,0 +1,46 @@
+warning: you seem to be trying to use `match` for destructuring a single pattern. Consider using `if let`                                                                        
+  --> src\lib.rs:43:17
+   |
+43 | /                 match tx.send(Box::new(f)) {
+44 | |                     Err(_) => (), // No se espera que falle el envio de un trabajo.
+45 | |                     Ok(_) => (),
+46 | |                 }
+   | |_________________^ help: try: `if let Err(_) = tx.send(Box::new(f)) { () }`
+   |
+   = note: you might want to preserve the comments from inside the `match`
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#single_match
+   = note: `#[warn(clippy::single_match)]` on by default
+
+warning: passing a unit value to a function                                                                                                                                      
+   --> src\lib.rs:98:33
+    |
+ 98 |                       Err(err) => Err(error!(
+    |  _________________________________^
+ 99 | |                         "No ha sido posible atender una peticion de trabajo : {err}"
+100 | |                     )),
+    | |______________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#unit_arg
+    = note: `#[warn(clippy::unit_arg)]` on by default
+help: move the expression in front of the call and replace it with the unit literal `()`
+    |
+ 98 ~                     Err(err) => {
+ 99 +                         let _: () = error!(
+100 +                             "No ha sido posible atender una peticion de trabajo : {err}"
+101 +                         );
+102 +                         Err(())
+103 ~                     },
+    |
+
+warning: `web_server` (lib) generated 2 warnings (run `cargo clippy --fix --lib -p web_server -- ` to apply 1 suggestion)                                                        
+warning: redundant closure                                                                                                                                                       
+  --> src\main.rs:16:70
+   |
+16 | pub static TRADUCTOR: LazyLock<Traductor> = std::sync::LazyLock::new(|| Traductor::inicializar());
+   |                                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: replace the closure with the associated function itself: `Traductor::inicializar`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#redundant_closure
+   = note: `#[warn(clippy::redundant_closure)]` on by default
+
+warning: `web_server` (bin "web_server") generated 1 warning (run `cargo clippy --fix --bin "web_server" -p web_server -- ` to apply 1 suggestion)                               
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.35s
